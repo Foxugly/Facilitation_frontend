@@ -23,7 +23,7 @@
     "@openng/icons": "^1.0.0",
     "@openng/optimus-ui": "^2.1.0",
     "@openng/optimus-ui-themes": "^2.1.0",
-    "@sentry/angular": "^11.17.0",
+    "@sentry/angular": "^11.19.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "qrcode": "^1.5.4",
@@ -40,6 +40,6 @@
     "postcss": "^8.5.33",
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
