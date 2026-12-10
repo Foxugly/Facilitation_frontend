@@ -34,7 +34,9 @@ jobs:
   # (reuseExistingServer) et ne lance pas ses commandes webServer, ecrites pour
   # le poste Windows.
   e2e:
-    runs-on: ubuntu-latest
+    # ubuntu-latest est passe a 26.04 : `playwright install-deps` (1.65) n'y trouve
+    # pas ses paquets de polices. Retour a ubuntu-latest quand Playwright le gerera.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       # Reglages dev du backend (STATE absent) : channel layer en memoire, Celery
