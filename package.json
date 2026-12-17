@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@angular/build": "^22.3.2",
-    "@angular/cli": "^22.3.1",
+    "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.3",
     "@playwright/test": "^1.66.0",
     "@types/qrcode": "^1.5.6",
