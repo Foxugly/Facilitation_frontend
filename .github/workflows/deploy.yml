@@ -281,7 +281,7 @@ jobs:
           FE_VERSION: ${{ steps.pkg.outputs.version }}
         run: |
           # AWS-RunShellScript runs as ROOT under dash. Installs config from the
-          # COMMITTED git blob (never the django tree, §3.10) read from root's own bare
+          # COMMITTED git blob (never an app-writable tree, §3.10) read from root's own bare
           # mirror (see M= below), pulls the S3 bundle via the
           # instance role (blank certbot creds), atomic-swaps the docroot, runs
           # the runtime-fetch (writes the SSM snippet), and reloads nginx.
@@ -294,31 +294,25 @@ jobs:
           # remettre (StaleChunkService), mais le mieux reste que ca n'arrive
           # pas : ici on sert current UNION previous.
           #
-          # .bundle-current / .bundle-prev sont des copies PURES du bundle, pas
+          # .bundle-current est une copie PURE du bundle, pas
           # du docroot : sinon la retention s'empilerait indefiniment. Le
-          # `--ignore-existing` du second rsync garantit que rien de l'ancienne
+          # `--update=none` du second rsync garantit que rien de l'ancienne
           # generation n'ecrase la nouvelle (index.html et i18n en particulier).
-          APP=/var/www/django_websites/Facilitation_frontend
-          DOC="$APP/dist/Facilitation_frontend/browser"
+          WWW=/srv/facilitation/www
           # Root lit les blobs qu'il installe dans SON PROPRE miroir nu (root:root 700),
-          # alimente depuis GitHub au SHA deploye — jamais dans le checkout django, dont
-          # .git (refs, config, hooks) est reecrivable par django (escalade vers root).
+          # alimente depuis GitHub au SHA deploye — jamais dans un dossier que
+          # l'app peut reecrire (escalade vers root).
           M=/var/lib/fleet-deploy/Facilitation_frontend.git
           GB="git --git-dir=$M show $SHA"
-          # Ecritures dans l'arbre de django = EN DJANGO (§3.10). django possede
-          # $APP : il pourrait y planter un lien symbolique pour qu'un rsync/tar/mv
-          # de root ecrive dans /etc. Root ne fait donc que ce qui exige root
-          # (miroir, units, nginx, systemctl). Le bundle S3, telecharge par root
-          # (role d'instance) dans un mktemp -d prive (700), est passe a django sur
-          # stdin (redirection ouverte par root) et extrait par django dans
-          # dist/.bundle-new AVANT toute rotation (echec = arret, docroot intact),
-          # puis tourne et publie par django. chown -R -h ne suit aucun lien ;
-          # le chmod final tourne en django.
+          # Root n'ecrit jamais dans un dossier de l'app (§3.10) : un lien symbolique plante
+          # la le ferait ecrire ailleurs. Il telecharge le bundle (role d'instance) dans un
+          # mktemp -d prive et le passe a facilitation sur stdin. facilitation prepare $WWW/site.new a cote,
+          # puis l'echange avec site : un echec avant l'echange laisse le site intact.
+          # $WWW est setgid (groupe www-data = nginx). cp, jamais rsync : rsync perd le
+          # setgid des le deuxieme niveau, et nginx repond alors 403 (OPERATIONS.md §3.31).
           cat > /tmp/ssm-params.json <<EOF
           { "commands": [
             "set -eu",
-            "chown -R -h django:www-data $APP",
-            "sudo -u django bash -c 'umask 027; cd $APP && git fetch --quiet origin main && git reset --hard --quiet origin/main'",
             "install -d -m 700 -o root -g root /var/lib/fleet-deploy",
             "[ -d $M ] || git init --quiet --bare $M",
             "git --git-dir=$M fetch --quiet --depth=1 https://github.com/Foxugly/Facilitation_frontend.git $SHA && git --git-dir=$M cat-file -e $SHA^{commit} || exit 1",
@@ -328,16 +322,13 @@ jobs:
             "systemctl daemon-reload && systemctl enable --quiet facilitation-frontend-runtime-fetch",
             "T=\$(mktemp -d) || exit 1",
             "env AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_CONFIG_FILE=/dev/null aws s3 cp s3://$BUCKET/builds/facilitation-frontend/$SHA.tar.gz \$T/facilitationfe.tar.gz --region eu-west-1",
-            "sudo -u django sh -c 'umask 027; mkdir -p $APP/dist && rm -rf $APP/dist/.bundle-new && mkdir $APP/dist/.bundle-new && tar --no-same-owner --no-overwrite-dir -xzf - -C $APP/dist/.bundle-new' < \$T/facilitationfe.tar.gz || exit 1",
-            "sudo -u django sh -c 'rm -rf $APP/dist/.bundle-prev; [ -d $APP/dist/.bundle-current ] && mv $APP/dist/.bundle-current $APP/dist/.bundle-prev || true'",
-            "sudo -u django sh -c 'rm -rf $APP/dist/.bundle-current && mv $APP/dist/.bundle-new $APP/dist/.bundle-current'",
-            "sudo -u django sh -c 'umask 027; mkdir -p $DOC && rsync -a --delete $APP/dist/.bundle-current/ $DOC/'",
-            "sudo -u django sh -c '[ -d $APP/dist/.bundle-prev ] && rsync -a --ignore-existing $APP/dist/.bundle-prev/ $DOC/ || true'",
+            "sudo -u facilitation sh -c 'umask 027; cd $WWW && rm -rf .bundle-new site.new && mkdir .bundle-new && tar --no-same-owner --no-overwrite-dir -xzf - -C .bundle-new' < \$T/facilitationfe.tar.gz || exit 1",
+            "sudo -u facilitation sh -c 'umask 027; cd $WWW && mkdir site.new && cp -r .bundle-new/. site.new/ && { [ ! -d .bundle-current ] || cp -r --update=none .bundle-current/. site.new/; }' || exit 1",
+            "sudo -u facilitation sh -c 'cd $WWW && rm -rf site.old .bundle-current && mv .bundle-new .bundle-current && { [ ! -d site ] || mv site site.old; } && mv site.new site && rm -rf site.old' || exit 1",
             "rm -rf \$T",
             "systemctl restart facilitation-frontend-runtime-fetch",
             "echo 'set \$facilitation_version \"$FE_VERSION\";' > /etc/nginx/snippets/facilitation-frontend-runtime-version.conf",
-            "nginx -t && systemctl reload nginx",
-            "chown -R -h django:www-data $APP && sudo -u django chmod -R g-w,o-rwx $APP"
+            "nginx -t && systemctl reload nginx"
           ], "executionTimeout": ["900"] }
           EOF
           CMD_ID=$(aws ssm send-command \
