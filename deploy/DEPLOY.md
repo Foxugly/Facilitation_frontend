@@ -26,8 +26,8 @@ reloads nginx. Runtime config is injected into `index.html` as `window.__FACILIT
 
 ## One-time box bootstrap
 
-`sudo -u django git clone https://github.com/Foxugly/Facilitation_frontend.git
-/var/www/django_websites/Facilitation_frontend` (the deploy assumes the repo exists). The build runs
+None for this repo: `deploy/box-setup.sh` of the server repo creates the user `facilitation` and `/srv/facilitation/www`,
+where the deploy unpacks the bundle (no clone on the box). The build runs
 in CI, not on the box — no node needed on the box.
 
 ## First deploy & verify
